@@ -1,0 +1,9 @@
+.DS_Store
+*.webloc
+*.key
+*.env
+*.png
+*.jpeg
+*.jpg
+*.webp
+*.local.*

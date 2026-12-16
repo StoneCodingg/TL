@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow,noarchive,noimageindex">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: blob:; font-src data:; script-src 'self'; style-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <title>TL</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="vendor/montserrat.css">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="vendor/qrcode.js"></script>
+  <script defer src="vendor/jsQR.js"></script>
+  <!-- local-template -->
+  <script defer src="card.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="identity"><strong>TL</strong><h1>名片生成器</h1></div>
+    <div id="templateBar">
+      <label id="pick"><input type="file" id="profile" accept=".html,.tl" aria-label="载入本地模板"><svg viewBox="0 0 24 24"><path d="M3 18V6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v2M3 18l3-7h16l-3 8a1.5 1.5 0 0 1-1.5 1H5a2 2 0 0 1-2-2Z"/></svg>载入本地模板</label>
+      <button type="button" id="forget" hidden>移除本机模板</button>
+    </div>
+    <span class="privacy"><svg viewBox="0 0 24 24"><path d="M12 2 3.5 5.5v6.1c0 5 4.7 8.8 8.5 10.4 3.8-1.6 8.5-5.4 8.5-10.4V5.5L12 2Z"/><path d="m8.4 12 2.35 2.35 4.95-5.1"/></svg>信息仅在本机处理</span>
+  </header>
+  <main>
+    <section class="editor" aria-labelledby="entry">
+      <form autocomplete="off" novalidate>
+        <div class="line">
+          <h2 id="entry">名片信息</h2>
+          <button id="resetFields" type="button"><svg viewBox="0 0 24 24"><path d="M3.5 4.5v6h6M4 10a8.4 8.4 0 1 1 1.6 7"/></svg>重置</button>
+        </div>
+        <label>姓名<input id="person" maxlength="48" placeholder="例如 Alex Chen" required></label>
+        <label>职位<input id="role" maxlength="56" placeholder="例如 Sales Manager"></label>
+        <label>电话 / WhatsApp<input id="phone" type="tel" maxlength="36" placeholder="例如 +86 138 0000 0000"></label>
+        <label>邮箱<input id="mail" type="email" spellcheck="false" autocapitalize="none" maxlength="82" placeholder="请输入邮箱"></label>
+        <label>官网<input id="web" type="text" inputmode="url" spellcheck="false" autocapitalize="none" maxlength="96" placeholder="例如 example.com"></label>
+        <fieldset>
+          <legend>二维码</legend>
+          <div class="slots"></div>
+          <p>支持 PNG、JPG、WebP，单张不超过 10 MB</p>
+          <p id="hint">未上传时使用官网二维码</p>
+        </fieldset>
+        <p role="alert" id="problem"></p>
+        <button type="button" id="back">查看名片预览 <svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+      </form>
+    </section>
+    <section class="studio" aria-labelledby="preview">
+      <div class="preview">
+        <div class="line"><h2 id="preview">名片预览</h2><span id="size">2000 × 2240 px</span></div>
+        <canvas id="card" width="2000" height="2240" role="img" aria-label="名片预览"></canvas>
+        <button id="save" type="button" disabled>
+          <svg viewBox="0 0 24 24"><path d="M12 2.5v13m-5-5 5 5 5-5M3.5 15v4a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-4"/></svg>
+          下载名片 PNG
+        </button>
+        <div id="message" role="status" aria-live="polite"></div>
+      </div>
+    </section>
+  </main>
+  <template id="slot">
+    <div class="slot">
+      <label class="drop">
+        <input type="file" accept="image/png,image/jpeg,image/webp">
+        <svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 14v5a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 19v-5"/></svg>
+        <canvas width="404" height="404" hidden aria-hidden="true"></canvas>
+        <span></span>
+      </label>
+      <button type="button" hidden><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+    </div>
+  </template>
+  <noscript>请在浏览器中启用 JavaScript 后重新打开。</noscript>
+</body>
+</html>
