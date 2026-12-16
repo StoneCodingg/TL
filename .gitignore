@@ -7,3 +7,6 @@
 *.jpg
 *.webp
 *.local.*
+
+*专用链接*.txt
+*本地版*.html

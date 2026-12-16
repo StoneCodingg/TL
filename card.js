@@ -60,7 +60,7 @@ const Card = (() => {
     base.width = 2000; base.height = 2240;
     const ctx = base.getContext('2d');
     ctx.beginPath();
-    ctx.roundRect(0,0,2000,theme.logo ? 2240 : 1120,56);
+    ctx.roundRect(0,0,2000,2240,56);
     ctx.clip();
     const blue = ctx.createLinearGradient(0,0,1750,1120);
     blue.addColorStop(0,'#061743');
@@ -76,12 +76,8 @@ const Card = (() => {
     ctx.fillStyle = white;
     ctx.fillRect(0,1120,2000,1120);
 
-    if (theme.logo) {
-      const width = 584;
-      ctx.drawImage(theme.logo,1856-width,112,width,width * theme.logo.height / theme.logo.width);
-    } else {
-      type(ctx, 'TL',1856,241,450,128,750,'white',0,'right');
-    }
+    const width = 584;
+    ctx.drawImage(theme.logo,1856-width,112,width,width * theme.logo.height / theme.logo.width);
     type(ctx, theme.company,1856,356,900,35,400,'#dce2f1',.01,'right');
 
     if (theme.product) {
@@ -121,9 +117,7 @@ const Card = (() => {
     } else type(ctx,role,144,356,765,42,600,lime,.22);
     const rows = [['phone',fields.phone], ['mail',fields.mail], ['web',fields.web], ['pin',theme.address]].filter(r => r[1]);
     rows.forEach(([kind,value], i) => contact(ctx, kind, value,1016-(rows.length-1-i)*111));
-    const single = !theme.logo;
-    const side = single && codes.length===2 ? 350 : 404;
-    const top = single ? 980-side : 1664;
+    const side = 404, top = 1664;
     codes.forEach(({image,label},i) => {
       const x = 1856-side-(codes.length-1-i)*(side+26);
       ctx.save();
@@ -132,10 +126,10 @@ const Card = (() => {
       ctx.clip();
       ctx.fillStyle = 'white';
       ctx.fillRect(x,top,side,side);
-      ctx.imageSmoothingEnabled = single;
+      ctx.imageSmoothingEnabled = false;
       ctx.drawImage(image,x,top,side,side);
       ctx.restore();
-      type(ctx,label,x+side/2,top+side+58,side,32,500,single?'#dbe4f5':'#49576b',.105,'center');
+      type(ctx,label,x+side/2,top+side+58,side,32,500,'#49576b',.105,'center');
     });
     canvas.setAttribute('aria-label',[fields.person,fields.role, ...rows.map(row => row[1]), ...codes.map(c=>c.label)].join(' · '));
   }

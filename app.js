@@ -7,9 +7,6 @@ card.width = 2000; card.height = 2240;
 const save = $('#save');
 const controls = ['person','role','phone','mail','web'];
 const slots = [];
-const generic = {
-  mail:'', web:'', company:'', address:'', title:'TL', slogan:['',''], location:'', range:[]
-};
 let theme, ready = false, exporting = false;
 let lastWebsite = '', generated = null;
 
@@ -23,7 +20,7 @@ function loadPicture(src) {
 }
 
 const storageKey = 'TL:local-template:v1';
-const embedded = document.getElementById('local-template');
+const main = $('main');
 
 function templateFrom(text) {
   const marker = '<script type="application/json" id="local-template">';
@@ -46,19 +43,26 @@ async function decodeTheme(data) {
   return {...data,logo,product};
 }
 
-function setTheme(data) {
+function showPrompt(title, detail) {
+  ready=false;
+  updateButton();
+  main.hidden=true;
+  $('#forget').hidden=true;
+  $('#accessTitle').textContent=title;
+  $('#accessText').textContent=detail;
+  $('#access').hidden=false;
+  $('#pick').hidden=false;
+}
+
+function activate(data, saved=false) {
+  Card.build(data);
   theme=data;
-  $('#templateBar').hidden = Boolean(embedded);
-  $('#pick').hidden = theme!==generic;
-  $('#forget').hidden = theme===generic;
-  card.height = theme === generic ? 1120 : 2240;
-  $('#size').textContent='2000 × '+card.height+' px';
-  preview.classList.toggle('single',theme===generic);
-  Card.build(theme);
-  $('#mail').value=theme.mail;
-  $('#web').value=theme.web;
-  alertUser();
-  render();
+  $('#access').hidden=true;
+  $('#forget').hidden=!saved;
+  main.hidden=false;
+  ready=true;
+  reset();
+  updateButton();
 }
 
 async function loadProfile(file) {
@@ -67,15 +71,54 @@ async function loadProfile(file) {
     if (file.size>4000000) throw new Error();
     const data=templateFrom(await file.text());
     const activated=await decodeTheme(data);
-    setTheme(activated);
     try {
       localStorage.setItem(storageKey,JSON.stringify(data));
-      status('已在此浏览器记住模板，个人信息不会保存。');
-    } catch { status('模板仅在本次使用，浏览器未允许保存。'); }
+    } catch {
+      activate(activated);
+      status('模板仅在本次使用，浏览器未允许保存。');
+      return;
+    }
+    activate(activated,true);
+    status('已在此浏览器记住模板，个人信息不会保存。');
   } catch {
-    status('无法读取模板，请选用 TL 本地版 HTML 文件。',true);
-    alertUser('模板无法读取，请选择 TL 本地版 HTML 文件。');
+    showPrompt('无法读取模板','请重新选择 TL 本地版 HTML 文件，或打开完整专用链接。');
   }
+}
+
+// The fragment is consumed locally. Never write its contents to storage or logs.
+async function openLink(fragment) {
+  if (!/^#[A-Za-z0-9_-]{43}$/.test(fragment)) throw new Error('Incomplete link');
+  const unpack = value => Uint8Array.from(atob(value), ch=>ch.charCodeAt(0));
+  const key = await crypto.subtle.importKey('raw',
+    unpack(fragment.slice(1).replaceAll('-','+').replaceAll('_','/')),
+    'AES-GCM', false, ['decrypt']);
+  const bytes=unpack(templatePacket);
+  const decrypted=await crypto.subtle.decrypt(
+    {name:'AES-GCM',iv:bytes.subarray(0,12)},key,bytes.subarray(12)
+  );
+  return decodeTheme(templateFrom(new TextDecoder().decode(decrypted)));
+}
+
+async function startTemplate() {
+  if (location.hash) {
+    if (!window.crypto?.subtle || typeof templatePacket!=='string') {
+      showPrompt('无法加载名片','请用系统浏览器打开完整的 HTTPS 专用链接，或刷新页面重试。');
+      return;
+    }
+    try { activate(await openLink(location.hash)); }
+    catch { showPrompt('专用链接无效','请重新打开完整的专用链接，确保包含 # 和后面的所有字符。'); }
+    return;
+  }
+
+  // Preserve manually imported offline templates for users of the first version.
+  let saved;
+  try { saved=localStorage.getItem(storageKey); } catch { /* storage is optional */ }
+  if (saved) {
+    try { activate(await decodeTheme(templateFrom(saved)),true); }
+    catch { showPrompt('本机模板无法读取','请打开完整专用链接，或重新载入本地文件。'); }
+    return;
+  }
+  showPrompt('请使用专用链接打开','当前网址缺少模板信息。请打开包含 # 和后续字符的完整链接，或选择 TL 本地版 HTML 文件。');
 }
 
 function surface(width, height=width) {
@@ -179,7 +222,6 @@ function render() {
     fields.person = 'Alex Chen';
     fields.role = 'Sales Manager';
     fields.phone = '+86 138 0000 0000';
-    if (theme===generic) { fields.mail='alex@example.com'; fields.web='example.com'; }
   }
   const fallback = !codes.length && websiteCode(fields.web);
   if (fallback) codes.push(fallback);
@@ -320,40 +362,27 @@ async function download() {
 async function init() {
   makeSlot('wechat','微信','微信');
   makeSlot('whatsapp','WhatsApp','WHATSAPP');
+  $('#resetFields').addEventListener('click',reset);
+  form.addEventListener('input',()=> { status(); alertUser(); render(); });
+  form.addEventListener('submit',event=>event.preventDefault());
+  new ResizeObserver(refreshPreview).observe(preview);
+  $('#back').addEventListener('click',()=>$('.studio').scrollIntoView({block:'start'}));
+  save.addEventListener('click',download);
+  $('#profile').addEventListener('change',event=>{
+    loadProfile(event.target.files[0]);
+    event.target.value='';
+  });
+  $('#forget').addEventListener('click',()=>{
+    try { localStorage.removeItem(storageKey); }
+    catch { status('无法清除浏览器存储，请检查浏览器设置。',true); return; }
+    location.reload();
+  });
+  window.addEventListener('hashchange',()=>location.reload());
   try {
     await document.fonts.load('700 128px Montserrat');
-    let data = generic;
-    if (embedded) data=await decodeTheme(templateFrom(embedded.textContent));
-    else {
-      try {
-        const saved=localStorage.getItem(storageKey);
-        if (saved) data=await decodeTheme(templateFrom(saved));
-      } catch { /* continue with the generic design if storage is unavailable */ }
-    }
-    setTheme(data);
-    ready=true;
-    reset();
-    updateButton();
-    $('#resetFields').addEventListener('click',reset);
-    form.addEventListener('input',()=> { status(); alertUser(); render(); });
-    form.addEventListener('submit',event=>event.preventDefault());
-    new ResizeObserver(refreshPreview).observe(preview);
-    $('#back').addEventListener('click',()=>$('.studio').scrollIntoView({block:'start'}));
-    save.addEventListener('click',download);
-    $('#profile').addEventListener('change',event=>{
-      loadProfile(event.target.files[0]);
-      event.target.value='';
-    });
-    $('#forget').addEventListener('click',()=>{
-      try { localStorage.removeItem(storageKey); }
-      catch { status('无法清除浏览器存储，请检查浏览器设置。',true); return; }
-      setTheme(generic);
-      status('已移除本机模板。');
-    });
-    if (theme===generic) status('首次使用可载入 TL 本地版 HTML，浏览器只记住模板。');
+    await startTemplate();
   } catch {
-    status('模板未能加载，请刷新重试。',true);
-    alertUser('请在系统浏览器中打开。');
+    showPrompt('页面加载失败','请刷新页面或在系统浏览器中重试。');
   }
 }
 init();
