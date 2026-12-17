@@ -1,6 +1,6 @@
 'use strict';
 const $ = selector => document.querySelector(selector);
-const form = $('form');
+const form = $('.editor form');
 const preview = $('#card');
 const card = document.createElement('canvas');
 card.width = 2000; card.height = 2240;
@@ -19,14 +19,10 @@ function loadPicture(src) {
   });
 }
 
-const storageKey = 'TL:local-template:v1';
 const main = $('main');
 
 function templateFrom(text) {
-  const marker = '<script type="application/json" id="local-template">';
-  const start = text.indexOf(marker);
-  const raw = start<0 ? text : text.slice(start+marker.length,text.indexOf('</scr'+'ipt>',start));
-  const obj = JSON.parse(raw);
+  const obj = JSON.parse(text);
   if (obj.version!==1 || typeof obj.logo!=='string' || !obj.logo.includes('<svg') ||
       !/^[A-Za-z0-9+/]+=*$/.test(obj.product) ||
       !['company','mail','web','address','location','title'].every(k=>typeof obj[k]==='string') ||
@@ -43,82 +39,126 @@ async function decodeTheme(data) {
   return {...data,logo,product};
 }
 
-function showPrompt(title, detail) {
-  ready=false;
+const unlock = $('#unlock');
+const password = $('#pass');
+const enter = $('#enter');
+const reveal = $('#reveal');
+const errorHint = $('#passError');
+let checking = false;
+
+function showPrompt(title, detail, canUnlock = false) {
+  ready = false;
   updateButton();
-  main.hidden=true;
-  $('#forget').hidden=true;
-  $('#accessTitle').textContent=title;
-  $('#accessText').textContent=detail;
-  $('#access').hidden=false;
-  $('#pick').hidden=false;
+  main.hidden = true;
+  $('#lock').hidden = true;
+  $('#accessTitle').textContent = title;
+  $('#accessText').textContent = detail;
+  $('#access').hidden = false;
+  unlock.hidden = !canUnlock;
 }
 
-function activate(data, saved=false) {
-  Card.build(data);
-  theme=data;
-  $('#access').hidden=true;
-  $('#forget').hidden=!saved;
-  main.hidden=false;
-  ready=true;
-  reset();
-  updateButton();
+function maskPassword(mask) {
+  password.type = mask ? 'password' : 'text';
+  reveal.textContent = mask ? '显示' : '隐藏';
+  reveal.setAttribute('aria-label', reveal.textContent+'密码');
+  reveal.setAttribute('aria-pressed', String(!mask));
 }
 
-async function loadProfile(file) {
-  if (!file) return;
-  try {
-    if (file.size>4000000) throw new Error();
-    const data=templateFrom(await file.text());
-    const activated=await decodeTheme(data);
-    try {
-      localStorage.setItem(storageKey,JSON.stringify(data));
-    } catch {
-      activate(activated);
-      status('模板仅在本次使用，浏览器未允许保存。');
-      return;
-    }
-    activate(activated,true);
-    status('已在此浏览器记住模板，个人信息不会保存。');
-  } catch {
-    showPrompt('无法读取模板','请重新选择 TL 本地版 HTML 文件，或打开完整专用链接。');
+function packLink(fragment) {
+  if (!/^#[A-Za-z0-9_-]{43}$/.test(fragment)) return null;
+  const raw = fragment.slice(1).replaceAll('-', '+').replaceAll('_', '/');
+  const decoded = atob(raw);
+  // Reject alternative encodings with unused bits set.
+  return btoa(decoded).slice(0,-1) === raw ? Uint8Array.from(decoded, c=>c.charCodeAt(0)) : null;
+}
+
+async function openLink(fragment, secret) {
+  const enc = new TextEncoder();
+  const bytes = Uint8Array.from(atob(sealedTemplate), c=>c.charCodeAt(0));
+  // Existing bookmarks use the original, pre-upgrade link. Never distribute
+  // its key in new links: derive the new part in the forward direction only.
+  let link = packLink(fragment);
+  if (!link || bytes.length < 45) throw new Error('Invalid input');
+  if (new URLSearchParams(location.search).get('v') === '2') {
+    link = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode('TL-v3:'+fragment.slice(1))));
   }
-}
-
-// The fragment is consumed locally. Never write its contents to storage or logs.
-async function openLink(fragment) {
-  if (!/^#[A-Za-z0-9_-]{43}$/.test(fragment)) throw new Error('Incomplete link');
-  const unpack = value => Uint8Array.from(atob(value), ch=>ch.charCodeAt(0));
-  const key = await crypto.subtle.importKey('raw',
-    unpack(fragment.slice(1).replaceAll('-','+').replaceAll('_','/')),
-    'AES-GCM', false, ['decrypt']);
-  const bytes=unpack(templatePacket);
-  const decrypted=await crypto.subtle.decrypt(
-    {name:'AES-GCM',iv:bytes.subarray(0,12)},key,bytes.subarray(12)
+  const pass = enc.encode(secret);
+  const material = new Uint8Array(link.length + pass.length);
+  material.set(link);
+  material.set(pass, link.length);
+  pass.fill(0);
+  const base = await crypto.subtle.importKey('raw', material, 'PBKDF2', false, ['deriveKey']);
+  material.fill(0);
+  const key = await crypto.subtle.deriveKey({
+    name:'PBKDF2', salt:bytes.subarray(0,16), iterations:600000, hash:'SHA-256'
+  }, base, {name:'AES-GCM', length:256}, false, ['decrypt']);
+  const plain = await crypto.subtle.decrypt(
+    {name:'AES-GCM', iv:bytes.subarray(16,28)}, key, bytes.subarray(28)
   );
-  return decodeTheme(templateFrom(new TextDecoder().decode(decrypted)));
+  const data = templateFrom(new TextDecoder().decode(plain));
+  new Uint8Array(plain).fill(0);
+  return decodeTheme(data);
 }
 
-async function startTemplate() {
-  if (location.hash) {
-    if (!window.crypto?.subtle || typeof templatePacket!=='string') {
-      showPrompt('无法加载名片','请用系统浏览器打开完整的 HTTPS 专用链接，或刷新页面重试。');
-      return;
-    }
-    try { activate(await openLink(location.hash)); }
-    catch { showPrompt('专用链接无效','请重新打开完整的专用链接，确保包含 # 和后面的所有字符。'); }
-    return;
+function startTemplate() {
+  password.value = '';
+  maskPassword(true);
+  if (!packLink(location.hash)) {
+    showPrompt('请使用专用链接打开','请打开包含 # 和后续字符的完整链接。');
+  } else if (!window.crypto?.subtle || typeof sealedTemplate !== 'string') {
+    showPrompt('无法加载名片','请通过 HTTPS 打开完整链接，或刷新页面重试。');
+  } else {
+    showPrompt('请输入访问密码','解锁后即可填写信息并下载名片。',true);
   }
+}
 
-  // Preserve manually imported offline templates for users of the first version.
-  let saved;
-  try { saved=localStorage.getItem(storageKey); } catch { /* storage is optional */ }
-  if (saved) {
-    try { activate(await decodeTheme(templateFrom(saved)),true); }
-    catch { showPrompt('本机模板无法读取','请打开完整专用链接，或重新载入本地文件。'); }
+async function submitPassword(event) {
+  event.preventDefault();
+  if (checking || ready || unlock.hidden) return;
+  if (!password.value) {
+    errorHint.textContent = '请输入访问密码。';
+    password.focus();
     return;
   }
-  showPrompt('请使用专用链接打开','当前网址缺少模板信息。请打开包含 # 和后续字符的完整链接，或选择 TL 本地版 HTML 文件。');
+  const fragment = location.hash;
+  errorHint.textContent = '';
+  checking = true;
+  enter.disabled = password.disabled = reveal.disabled = true;
+  enter.textContent = '正在解锁…';
+  const pending = openLink(fragment,password.value);
+  password.value = '';
+  maskPassword(true);
+  try {
+    const data = await pending;
+    if (location.hash !== fragment) return;
+    Card.build(data);
+    theme = data;
+    ready = true;
+    reset();
+    $('#access').hidden = true;
+    $('#lock').hidden = false;
+    main.hidden = false;
+    refreshPreview();
+    updateButton();
+    window.scrollTo(0,0);
+  } catch {
+    ready = false;
+    errorHint.textContent = '密码不正确或链接无效，请重试。';
+  } finally {
+    checking = false;
+    enter.disabled = password.disabled = reveal.disabled = false;
+    enter.textContent = '解锁名片';
+    if (!ready) password.focus();
+  }
+}
+
+function lockPage() {
+  ready = false;
+  main.hidden = true;
+  updateButton();
+  password.value = '';
+  form.reset();
+  location.reload();
 }
 
 function surface(width, height=width) {
@@ -368,16 +408,16 @@ async function init() {
   new ResizeObserver(refreshPreview).observe(preview);
   $('#back').addEventListener('click',()=>$('.studio').scrollIntoView({block:'start'}));
   save.addEventListener('click',download);
-  $('#profile').addEventListener('change',event=>{
-    loadProfile(event.target.files[0]);
-    event.target.value='';
+  unlock.addEventListener('submit',submitPassword);
+  reveal.addEventListener('click',()=>{ maskPassword(password.type === 'text'); password.focus(); });
+  password.addEventListener('input',()=>{ errorHint.textContent = ''; });
+  $('#lock').addEventListener('click',lockPage);
+  window.addEventListener('hashchange',lockPage);
+  window.addEventListener('pagehide',()=>{
+    password.value = '';
+    if (ready) main.hidden = true;
   });
-  $('#forget').addEventListener('click',()=>{
-    try { localStorage.removeItem(storageKey); }
-    catch { status('无法清除浏览器存储，请检查浏览器设置。',true); return; }
-    location.reload();
-  });
-  window.addEventListener('hashchange',()=>location.reload());
+  window.addEventListener('pageshow',event=>{ if (event.persisted) lockPage(); });
   try {
     await document.fonts.load('700 128px Montserrat');
     await startTemplate();

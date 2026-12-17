@@ -9,25 +9,33 @@
   <title>TL</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="vendor/montserrat.css">
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
   <script defer src="vendor/qrcode.js"></script>
   <script defer src="vendor/jsQR.js"></script>
-  <script defer src="template-r02.js"></script>
-  <script defer src="card.js?v=2"></script>
-  <script defer src="app.js?v=2"></script>
+  <script defer src="template-r03.js"></script>
+  <script defer src="card.js?v=3"></script>
+  <script defer src="app.js?v=3"></script>
 </head>
 <body>
   <header>
     <div class="identity"><strong>TL</strong><h1>名片生成器</h1></div>
-    <button type="button" id="forget" hidden>移除本机模板</button>
+    <button type="button" id="lock" hidden>锁定名片</button>
     <span class="privacy"><svg viewBox="0 0 24 24"><path d="M12 2 3.5 5.5v6.1c0 5 4.7 8.8 8.5 10.4 3.8-1.6 8.5-5.4 8.5-10.4V5.5L12 2Z"/><path d="m8.4 12 2.35 2.35 4.95-5.1"/></svg>信息仅在本机处理</span>
   </header>
   <section id="access" aria-labelledby="accessTitle">
     <div class="prompt">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
-      <h2 id="accessTitle">正在加载名片…</h2>
+      <h2 id="accessTitle">正在加载…</h2>
       <p role="status" id="accessText"></p>
-      <label id="pick" hidden><input type="file" id="profile" accept=".html,.tl" aria-label="载入本地模板"><svg viewBox="0 0 24 24"><path d="M3 18V6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v2M3 18l3-7h16l-3 8a1.5 1.5 0 0 1-1.5 1H5a2 2 0 0 1-2-2Z"/></svg>载入本地模板</label>
+      <form id="unlock" autocomplete="off" hidden novalidate>
+        <label for="pass">访问密码</label>
+        <div class="secret">
+          <input type="password" id="pass" placeholder="请输入访问密码" required maxlength="256" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-describedby="passError">
+          <button type="button" id="reveal" aria-label="显示密码" aria-pressed="false">显示</button>
+        </div>
+        <div role="alert" id="passError"></div>
+        <button id="enter" type="submit">解锁名片</button>
+      </form>
     </div>
   </section>
   <main hidden>
